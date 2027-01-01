@@ -1,64 +1,67 @@
-# ZX300 / ZX300A Wampy 最终版改版包
+# zx300-wampy-LyricsRecognition
 
-针对 **Sony NW-ZX300 / NW-ZX300A（V2.02，MT8590，Linux 3.10.26）** 的最终设备改版快照。
-此仓库是 2026-12-31 21:15 安装 Remix / Wi-Fi 插件前的完整只读备份，并已于 2027-01-01 回退验证为当前设备最终状态（51/51 SHA-256 一致）。
+This project provides a better adaptation and compatibility solution for running **Wampy** on the **Sony NW-ZX300 / NW-ZX300A** audio player, and improves the way Sony's stock firmware reads and recognizes lyrics.
 
-**不包含** Remix、wiliwili、原生 Wi-Fi 驱动与云播放后端；仅保留下面列出的 Wampy / 歌词层改版。
+It is a snapshot of the finalized device configuration (Wampy + lyric-recognition layer only). All stock Sony libraries keep their original hashes; lyric enhancements are injected at load time through `/system/etc/ld.so.preload`.
 
-## 保留的改版
+---
 
-| 改版项 | 实现 |
+## 1. What This Version Adds Over Stock Firmware
+
+### Lyric recognition (core improvement)
+| Stock firmware | This version |
 |---|---|
-| Wampy 中文语言补丁 | 13 个语言目录 `.mo` + `range`，默认 `language = zh_CN` |
-| 180° 界面旋转 | `wampy` 朝向选择脚本 + `wampy.left` / `wampy.rot`，`windowoffset = 3` 启动 `wampy.rot`；右朝向居中选项已移除 |
-| 窗口位置 | `config.ini` / `config.ini.user` 中 `windowoffset = 3`，`activeskin = cassette`、`bigcover = 1` |
-| 配置防重置锚点 | `wampy.cfg.user` 只读金本 + `config.ini.user` 动态锚点 + watchdog 自动修复与 relaunch |
-| 内嵌歌词读取 | 两行 `/system/etc/ld.so.preload`：`/lib/libc_stubs.so`、`/system/lib/libzx300_lyric.so` |
-| 虚拟 `.lrc` 文件生成 | `libzx300_lyric.so` 的 VDIR_ON 逻辑 |
-| 毫秒级歌词读取 | `libzx300_lyric.so` 的 `zx300_lyric_patch` |
+| Only reads external `.lrc` sidecar files with the same name as the audio file | Reads **embedded lyrics** inside audio files (MP3 `USLT`, FLAC `LYRICS` / encapsulated tags) through the preload hook |
+| No virtual lyric file generation | Generates **virtual `.lrc`** entries on the fly (`VDIR_ON`), so Sony's own lyric UI can consume embedded lyrics |
+| Coarse lyric timing / limited timestamp parsing | **Millisecond-precision** lyric parsing and synchronization (`zx300_lyric_patch stage12g`) |
 
-技术细节见 [docs/MODIFICATIONS.md](docs/MODIFICATIONS.md)。
+The hook is implemented in `/system/lib/libzx300_lyric.so`, appended as a second line to `/system/etc/ld.so.preload` right after Sony's existing `/lib/libc_stubs.so`. No stock Sony library is patched, so firmware integrity and straightforward rollback are preserved.
 
-## 目录结构
+### Wampy adaptation and compatibility
+- **Orientation and window position**: an orientation-selector `/system/vendor/unknown321/bin/wampy` chooses between `wampy.left` (stock left-facing layout) and `wampy.rot` (180°-rotated right-facing layout) from `windowoffset` in `config.ini`. The final profile uses `windowoffset = 3` → `wampy.rot`; the "center" option is removed from the UI.
+- **Chinese localization**: 13 gettext locale catalogs (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pl`, `pt_BR`, `ru`, `vi`, `zh_CN`, `zh_TW`) plus a Chinese font (`font.ttf`), with `language = zh_CN` and `activeskin = cassette`, `bigcover = 1` as defaults.
+- **Configuration protection / anti-reset anchor**: a read-only golden copy (`wampy.cfg.user`), a dynamic backup (`config.ini.user`), and a background watchdog detect empty, truncated, or factory-reset `config.ini`, restore user settings, sync the anchor, and relaunch Wampy if it exits — preventing MTK `hang_detect` watchdog reboots.
+- **USB switching tolerance**: startup waits for `/contents/MUSIC` and for `sys.usb.state = adb` to stabilize before launching Wampy, avoiding Qt/QML crashes while Sony switches between USB modes.
+- **Preserved stock components**: original `HgrmMediaPlayerApp`, `appcfg`, `mtkbt`, `libbtdrv.so`, `libqeglfs.so`, and `/lib/libc_stubs.so` are kept intact with their correct permissions.
 
-```
-files/                     51 个文件的设备路径镜像（system/ 与 contents/）
-manifest/SHA256SUMS        仓库相对路径校验清单（本地 sha256sum -c 可用）
-manifest/device-SHA256SUMS 设备绝对路径校验清单
-manifest/FILE_PERMISSIONS  每个文件在设备上的权限
-manifest/BACKUP_MANIFEST.txt 回退当日的原始备份清单与预检记录
-scripts/install.sh         一键恢复到设备（推送 + 权限 + 校验 + 恢复 /system 只读）
-scripts/verify.sh          只读核验设备当前状态，不做任何写入
-tools/                     Windows 版 adb.exe 及所依赖 DLL、NOTICE.txt
-docs/MODIFICATIONS.md      各改版实现与排障要点
-```
+---
 
-## 使用
+## 2. Referenced Projects and Components
 
-设备需处于 **MTP/ADB 模式**（`sys.sony.config = adb`）且 `/contents` 已挂载，USB 线连接稳定。
+- **[Wampy](https://github.com/unknown321/wampy)** by unknown321 — the third-party player UI for Sony Walkman devices. This build packages and adapts its `wampy.left` / `wampy.rot` binaries, gettext `.mo` localization system, cassette and Winamp skins, and configuration format; the orientation selector and anchor watchdog wrap Wampy without modifying its upstream source.
+- **Sony NW-ZX300 / ZX300A stock firmware (V2.02)** — supplies `HgrmMediaPlayerApp`, `mtkbt`, `libbtdrv.so`, `libqeglfs.so`, and the stock `/lib/libc_stubs.so`. The preload mechanism of Sony's dynamic linker is used to attach `libzx300_lyric.so` without altering any stock library bytes.
+- **zx300-local-tools** (companion offline tool) — the embedded-lyric extraction and LRC generation approach informed the lyric-recognition behavior; the Python tool itself is not bundled here.
+- **Android SDK Platform Tools (`adb`)** — `tools/adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll` are bundled for applying and verifying the configuration. Licensed under Apache 2.0; see `tools/NOTICE.txt`.
 
-```sh
-# 只读核验当前设备是否为最终版
-sh scripts/verify.sh
+This snapshot does **not** include code from Remix, wiliwili, or the Cinder Wi-Fi mods.
 
-# 恢复到最终版（会写入 /system 与 /contents，完成后自动恢复 /system 只读）
-sh scripts/install.sh
+---
 
-# 若需立即重启生效
-tools/adb.exe reboot
-```
+## 3. Frequently Asked Questions
 
-Windows 下可在 Git Bash 执行；也可指定系统已有的 adb：`ADB=/path/to/adb sh scripts/install.sh`。
+**Q: Which devices and firmware does this support?**
+A: Sony NW-ZX300 / NW-ZX300A (model ID `0x23000004`), firmware V2.02, ARM32 hard-float, with root access via ADB. Other Walkman models and firmware versions are unverified.
 
-## 权限基线
+**Q: Does it modify or break stock Sony system libraries?**
+A: No Sony library is patched. Only `/system/etc/ld.so.preload` gains one extra line (`/system/lib/libzx300_lyric.so`), plus the Wampy and configuration files listed in `manifest/`. To return to stock lyrics, restore `ld.so.preload` to the single line `/lib/libc_stubs.so` and remove `libzx300_lyric.so`.
 
-`755`：`/system/bin/mtkbt`、`HgrmMediaPlayerApp`、`wampy`、`wampy.left`、`wampy.rot`
-`600`：`/system/vendor/unknown321/bin/wampy.cfg.user`
-`644`：其余库、配置、语言与资源文件
+**Q: Why must the device be in MTP/ADB mode?**
+A: Switching USB to Mass Storage (MSC) disconnects ADB. Make sure `sys.sony.config` returns `adb` and `/contents` is mounted before running `scripts/install.sh` or `scripts/verify.sh`.
 
-权限错误会导致 `mtkbt is dead` → `hagodaemon signal 6` → MTK 看门狗循环重启，恢复时务必按上表设置。
+**Q: How do I apply or check this configuration?**
+A: From the repository root: `sh scripts/verify.sh` (read-only check), `sh scripts/install.sh` (push all 51 files, set permissions, verify SHA-256, remount `/system` read-only), then `tools/adb.exe reboot` if needed. A prebuilt Windows `adb.exe` is included; alternatively set `ADB=/path/to/adb`.
 
-## 说明与许可
+**Q: Embedded or millisecond lyrics are not showing. What should I check?**
+A: Confirm `/system/etc/ld.so.preload` has both lines, that `libzx300_lyric.so` appears in `/proc/<pid>/maps` for `HgrmMediaPlayerApp`, and that `/tmp/zx300_hook.log` contains `LOADED zx300_lyric_patch stage12g` and `VDIR_ON`. Also check that the audio file actually carries embedded lyric tags or has a matching `.lrc` sidecar.
 
-- `files/` 中的二进制来自 Sony 原厂固件、Wampy（unknown321）以及本机编译的歌词 hook 库，本仓库仅作个人设备配置备份与技术记录，不含上游源码，不主张任何第三方二进制的著作权。
-- `tools/adb.exe` 来自 Android SDK platform-tools，遵循 Apache 2.0，许可文本见 `tools/NOTICE.txt`。
+**Q: My settings reset or the orientation flipped after a reboot.**
+A: The anchor watchdog normally repairs this. Inspect `/tmp/wampy_sel.log` for `[restore-from-anchor]`, `[update-anchor]`, and `[exec:3]`, and verify `config.ini.user` matches `/system/vendor/unknown321/bin/wampy.cfg.user`. `windowoffset = 3` selects the 180° rotated layout; `1` selects the left-facing layout.
+
+**Q: The device keeps rebooting every ~20 seconds after restoring files.**
+A: This is caused by non-executable permissions on `/system/bin/mtkbt` or `/system/vendor/sony/bin/HgrmMediaPlayerApp` (bluetooth daemon dies → `hagodaemon signal 6` → MTK watchdog). Required modes: `755` for `mtkbt`, `HgrmMediaPlayerApp`, `wampy`, `wampy.left`, `wampy.rot`; `600` for `wampy.cfg.user`; `644` for all other files. `scripts/install.sh` applies these automatically, and they are listed in `manifest/FILE_PERMISSIONS`.
+
+**Q: Are Wi-Fi, cloud music, or wiliwili included?**
+A: No. This is the final Wampy + lyric-recognition adaptation snapshot; all later cloud/Wi-Fi/video modifications have been removed.
+
+**Q: How do I publish this to GitHub?**
+A: The folder is already a Git repository on `main` with byte-preserving settings (`.gitattributes`: `* -text`). Run `git remote add origin <repo-url>` followed by `git push -u origin main`.
