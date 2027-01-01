@@ -4,6 +4,8 @@ This project provides a better adaptation and compatibility solution for running
 
 It is a snapshot of the finalized device configuration (Wampy + lyric-recognition layer only). All stock Sony libraries keep their original hashes; lyric enhancements are injected at load time through `/system/etc/ld.so.preload`.
 
+> **Disclaimer / Risk Notice:** Applying this snapshot requires root access and writes to `/system`. It is intended for Sony NW-ZX300 / NW-ZX300A devices at your own risk: improper permissions, an interrupted transfer, or incompatible firmware can make the device fail to boot or lose data, and may void the warranty. Always back up `/system` and `/contents` before running `scripts/install.sh`. See [LICENSE](LICENSE) for license scope and third-party notices.
+
 ---
 
 ## 1. What This Version Adds Over Stock Firmware
@@ -63,5 +65,12 @@ A: This is caused by non-executable permissions on `/system/bin/mtkbt` or `/syst
 **Q: Are Wi-Fi, cloud music, or wiliwili included?**
 A: No. This is the final Wampy + lyric-recognition adaptation snapshot; all later cloud/Wi-Fi/video modifications have been removed.
 
-**Q: How do I publish this to GitHub?**
-A: The folder is already a Git repository on `main` with byte-preserving settings (`.gitattributes`: `* -text`). Run `git remote add origin <repo-url>` followed by `git push -u origin main`.
+**Q: How do I revert to stock firmware or stock lyric behavior?**
+A: To disable only the lyric enhancement while keeping Wampy, restore `/system/etc/ld.so.preload` to Sony's original single line, remove `libzx300_lyric.so`, and reboot:
+
+```sh
+tools/adb.exe shell "mount -o remount,rw /system && echo '/lib/libc_stubs.so' > /system/etc/ld.so.preload && rm -f /system/lib/libzx300_lyric.so && mount -o remount,ro /system"
+tools/adb.exe reboot
+```
+
+To return fully to stock, restore your pre-install backup of `/system` and `/contents`, or reflash the official Sony V2.02 firmware. Afterwards verify that `/system/bin/mtkbt` and `/system/vendor/sony/bin/HgrmMediaPlayerApp` are mode `755` — if they are not, the MTK watchdog will reboot the device roughly every 20 seconds. The complete permission baseline is in `manifest/FILE_PERMISSIONS`.
