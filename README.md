@@ -63,7 +63,7 @@ A: The anchor watchdog normally repairs this. Inspect `/tmp/wampy_sel.log` for `
 A: This is caused by non-executable permissions on `/system/bin/mtkbt` or `/system/vendor/sony/bin/HgrmMediaPlayerApp` (bluetooth daemon dies → `hagodaemon signal 6` → MTK watchdog). Required modes: `755` for `mtkbt`, `HgrmMediaPlayerApp`, `wampy`, `wampy.left`, `wampy.rot`; `600` for `wampy.cfg.user`; `644` for all other files. `scripts/install.sh` applies these automatically, and they are listed in `manifest/FILE_PERMISSIONS`.
 
 **Q: Are Wi-Fi, cloud music, or wiliwili included?**
-A: No. This is the final Wampy + lyric-recognition adaptation snapshot; all later cloud/Wi-Fi/video modifications have been removed.
+A: No — this snapshot does not bundle those plugins. It can, however, be installed on a device that already has the Wi-Fi, cloud-music, or wiliwili mods applied; the two sets are compatible. Since both may touch `/system`, including `/system/etc/ld.so.preload`, Wampy configuration/launch scripts, and file permissions, review the file lists and modify or judge any conflicting entries yourself before applying, and keep a backup so you can roll back if needed.
 
 **Q: How do I revert to stock firmware or stock lyric behavior?**
 A: To disable only the lyric enhancement while keeping Wampy, restore `/system/etc/ld.so.preload` to Sony's original single line, remove `libzx300_lyric.so`, and reboot:
