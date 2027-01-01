@@ -1,0 +1,190 @@
+#!/system/bin/sh
+
+# Select Wampy UI orientation from the "Window position (need restart)" option:
+#   1 (Left)  -> wampy.left (original left-facing UI, with CN glyph fixes)
+#   3 (Right) -> wampy.rot  (180-degree rotated right-facing UI)
+# The "Center" option has been removed from the UI; any non-1 value -> wampy.rot.
+
+CFG=/contents/wampy/config.ini
+BAK=/contents/wampy/config.ini.user
+GOLD=/system/vendor/unknown321/bin/wampy.cfg.user
+TMP=/contents/wampy/.config.ini.user.tmp
+LOG=/tmp/wampy_sel.log
+BIN=/system/vendor/unknown321/bin
+
+# A valid config must be a full text file with the essential keys; an empty,
+# truncated or NUL-filled file (Wampy truncates before writing) is not valid.
+valid_cfg() {
+    [ -f "$1" ] || return 1
+    [ "$(wc -c < "$1")" -ge 200 ] || return 1
+    [ "$(tr -d '\000' < "$1" | wc -c)" -ge 200 ] || return 1
+    grep -qi '^\[wampy\]' "$1" && \
+    grep -qi '^windowoffset[[:space:]]*=' "$1" && \
+    grep -qi '^language[[:space:]]*=' "$1" && \
+    grep -qi '^activeskin[[:space:]]*=' "$1"
+}
+
+is_factory() {
+    grep -qi '^language[[:space:]]*=[[:space:]]*en[[:space:]]*$' "$1" && \
+    grep -qi '^activeskin[[:space:]]*=[[:space:]]*winamp[[:space:]]*$' "$1" && \
+    grep -qi '^bigcover[[:space:]]*=[[:space:]]*0[[:space:]]*$' "$1" && \
+    grep -qi '^mastervolumetable[[:space:]]*=[[:space:]]*$' "$1"
+}
+
+# Note: this device's toybox mv/rm do not accept -f (they treat -f as a path).
+atomic_anchor() {
+    cp "$1" "$TMP" 2>/dev/null || { rm "$TMP" 2>/dev/null; return 1; }
+    if valid_cfg "$TMP"; then
+        rm "$2" 2>/dev/null
+        mv "$TMP" "$2"
+        return 0
+    fi
+    rm "$TMP" 2>/dev/null
+    return 1
+}
+
+get_off() {
+    grep -i '^windowoffset[[:space:]]*=' "$CFG" 2>/dev/null | head -1 | sed 's/.*=//' | tr -dc '0-9'
+}
+
+target_bin() {
+    if [ "$1" = "1" ]; then
+        echo "$BIN/wampy.left"
+    else
+        echo "$BIN/wampy.rot"
+    fi
+}
+
+log_state() {
+    local keys='windowoffset|language|activeskin|bigcover|mastervolumetable =|badboots'
+    echo "[$1] $(date +%H:%M:%S) cfg=$(wc -c < "$CFG" 2>/dev/null)/$(tr -d '\000' < "$CFG" 2>/dev/null | wc -c) bak=$(wc -c < "$BAK" 2>/dev/null)/$(tr -d '\000' < "$BAK" 2>/dev/null | wc -c) [$(grep -iE "$keys" "$CFG" 2>/dev/null | tr -d '\r' | tr '\n' ';')]" >> "$LOG"
+}
+
+# Wait for /contents/MUSIC to be mounted.
+i=0
+while [ ! -d /contents/MUSIC ] && [ "$i" -lt 30 ]; do
+    sleep 1
+    i=$((i + 1))
+done
+
+# Wait for USB/MSC negotiation to settle before Wampy starts.
+# Sony's MSC <-> ADB switch while USB is connected can crash Wampy's Qt/QML
+# thread; give hagodaemon time to finish switching to the stable ADB state.
+stable=0
+i=0
+while [ "$i" -lt 25 ]; do
+    if [ "$(getprop sys.usb.state)" = "adb" ]; then
+        stable=$((stable + 1))
+        [ "$stable" -ge 3 ] && break
+    else
+        stable=0
+    fi
+    sleep 2
+    i=$((i + 1))
+done
+sleep 5
+
+mv "$LOG" "$LOG.prev" 2>/dev/null
+log_state begin
+
+# Repair the dynamic anchor from the read-only golden copy if it is invalid.
+if ! valid_cfg "$BAK" && valid_cfg "$GOLD"; then
+    cp "$GOLD" "$BAK"
+    echo "[anchor-from-gold] $(date +%H:%M:%S)" >> "$LOG"
+fi
+
+# Restore user settings whenever config.ini is invalid or factory-reset at boot;
+# otherwise keep the anchor in sync with whatever the user had saved.
+if valid_cfg "$BAK"; then
+    if ! valid_cfg "$CFG" || is_factory "$CFG"; then
+        cp "$BAK" "$CFG"
+        echo "[restore-from-anchor] $(date +%H:%M:%S)" >> "$LOG"
+    elif atomic_anchor "$CFG" "$BAK"; then
+        echo "[update-anchor] $(date +%H:%M:%S)" >> "$LOG"
+    fi
+fi
+
+if valid_cfg "$CFG"; then
+    sed -i 's/^badboots[[:space:]]*=.*/badboots = 0/' "$CFG" 2>/dev/null
+fi
+if valid_cfg "$BAK"; then
+    sed -i 's/^badboots[[:space:]]*=.*/badboots = 0/' "$BAK" 2>/dev/null
+fi
+
+OFF=$(get_off)
+log_state "exec:$OFF"
+
+# Watchdog:
+#  - Wampy's Save() truncates config.ini before writing, so require 3 consecutive
+#    polls (6s) of invalid/factory content before declaring it corrupted.
+#  - Only sync the anchor after the config has stayed byte-identical for 2 polls.
+#  - Relaunch Wampy if it dies, so MTK hang_detect does not WDT-reboot the player.
+(
+    bad_seen=0
+    factory_seen=0
+    last_sig=""
+    stable_cfg=0
+    crash_cnt=0
+    while true; do
+        sleep 1
+        if valid_cfg "$CFG"; then
+            bad_seen=0
+            if is_factory "$CFG"; then
+                factory_seen=$((factory_seen + 1))
+                if [ "$factory_seen" -ge 4 ] && valid_cfg "$BAK"; then
+                    cp "$BAK" "$CFG"
+                    echo "[watch-restore-factory] $(date +%H:%M:%S)" >> "$LOG"
+                    factory_seen=0
+                    last_sig=""
+                fi
+            else
+                factory_seen=0
+                # Sync the anchor immediately when a complete new config changes
+                # windowoffset, so a crash during Wampy's next Save() cannot
+                # roll the user's choice back to the previous orientation.
+                if [ "$(wc -c < "$CFG" 2>/dev/null)" -ge 1000 ]; then
+                    bak_off=$(grep -i '^windowoffset[[:space:]]*=' "$BAK" 2>/dev/null | head -1 | sed 's/.*=//' | tr -dc '0-9')
+                    if [ "$(get_off)" != "$bak_off" ]; then
+                        atomic_anchor "$CFG" "$BAK"
+                        echo "[anchor-sync-fast] $(date +%H:%M:%S) off=$(get_off)" >> "$LOG"
+                    fi
+                fi
+                sig=$(md5sum "$CFG" 2>/dev/null | cut -d' ' -f1)
+                if [ "$sig" = "$last_sig" ] && [ -n "$sig" ]; then
+                    stable_cfg=$((stable_cfg + 1))
+                else
+                    last_sig="$sig"
+                    stable_cfg=0
+                    echo "[cfg-change] $(date +%H:%M:%S) off=$(get_off) vol=$(grep -i '^mastervolumetable[[:space:]]*=' "$CFG" 2>/dev/null | sed 's/.*=//')" >> "$LOG"
+                fi
+                if [ "$stable_cfg" -ge 2 ]; then
+                    atomic_anchor "$CFG" "$BAK"
+                    stable_cfg=0
+                fi
+            fi
+        else
+            factory_seen=0
+            bad_seen=$((bad_seen + 1))
+            if [ "$bad_seen" -ge 4 ] && valid_cfg "$BAK"; then
+                cp "$BAK" "$CFG"
+                echo "[watch-recover-empty] $(date +%H:%M:%S) off=$(get_off)" >> "$LOG"
+                bad_seen=0
+                last_sig=""
+            fi
+        fi
+
+        if ! ps | grep -qE "bin/wampy\.(left|rot)"; then
+            crash_cnt=$((crash_cnt + 1))
+            sleep 3
+            # Never unlink /tmp/wampy.sock: Sony's HgrmMediaPlayerApp owns it,
+            # and deleting the path leaves Wampy stuck waiting for it forever.
+            T=$(target_bin "$(get_off)")
+            "$T" >>/tmp/wampy_relaunch.log 2>&1 &
+            echo "[relaunch] $(date +%H:%M:%S) $T n=$crash_cnt" >> "$LOG"
+        else
+            crash_cnt=0
+        fi
+    done
+) &
+
+exec "$(target_bin "$OFF")" "$@"

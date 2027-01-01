@@ -1,0 +1,107 @@
+
+[wampy]
+badboots = 0
+limitfps = 0
+disablekeyswhenpoweroff = 0
+windowoffset = 1
+language = zh_CN
+forceconnector = 
+activeskin = cassette
+showfminsettings = 0
+controlfilters = 1
+fmpresets = 
+debug = 0
+
+[debug]
+enabled = 
+
+[cassette:mp3_128]
+tape = chf
+reel = chf
+
+[cassette:mp3_160]
+tape = bhf
+reel = other
+
+[cassette:mp3_256]
+tape = ahf
+reel = other
+
+[cassette:mp3_320]
+tape = jhf
+reel = other
+
+[cassette:flac]
+tape = ucx
+reel = other
+
+[cassette:aiff]
+tape = ucx_s
+reel = other
+
+[cassette:pcm]
+tape = duad
+reel = other
+
+[cassette:hires]
+tape = metal
+reel = other
+
+[cassette:dsd]
+tape = metal_master
+reel = metal_master
+
+[cassette:directory]
+tape = 
+reel = 
+
+[winamp]
+filename = base-2.91.wsz
+bitmapfont = 1
+bitmapfontinplaylist = 0
+prefertimeremaining = 0
+showclutterbar = 0
+skintransparency = 0
+visualizerenable = 1
+visualizerwinampmode = 1
+visualizersensitivity = 0.030000
+
+[cassette]
+randomize = 1
+
+[misc]
+swaptrackbuttons = 0
+
+[features]
+bigcover = 1
+showtime = 0
+limitvolume = 0
+touchscreenstaysoff = 0
+eqpersong = 0
+
+[w1]
+devicecolor = 0
+
+[mpd]
+socketpath = 
+
+[digitalclock]
+color = 
+
+[volumetables]
+mastervolumetable = /system/vendor/unknown321/usr/share/wampy/sound_settings/master_volume/ov_1288_zx-300.tbl
+mastervolumetabledsd = 
+tonecontrol = 
+
+[filters]
+eq6band = 0
+eq10band = 0
+dcphaselinear = 0
+dynamicnormalizer = 1
+eqtone = 1
+vinylizer = 0
+vpt = 1
+
+[fmrecording]
+codec = 
+storage = 

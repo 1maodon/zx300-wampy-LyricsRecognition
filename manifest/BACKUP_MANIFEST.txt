@@ -1,0 +1,67 @@
+ZX300 Remix 融合前置 · 只读备份清单与预检结果
+生成时间：2026-12-31 21:15 (GMT+8)
+设备：10456CC5009298 / NW-ZX300Series / 0x23000004 / Linux 3.10.26 (2019-07-31)
+备份目录：C:/Users/MaoChef/Desktop/zx300-preload/work/backup_before_remix_20261231
+备份文件数：52 个（33 MB），SHA256SUMS 全部 52/52 校验通过
+设备写入：无（仅 adb pull；/system 全程只读）
+
+==================== 一、只读备份清单 ====================
+
+[歌词层]
+  system/etc/ld.so.preload                     f484280e... (两行：libc_stubs.so、libzx300_lyric.so)
+  system/lib/libzx300_lyric.so                 ed62b874... (149064 B)
+  tmp/zx300_hook.log                           (内嵌歌词/虚拟 .lrc 生效日志)
+
+[播放器与启动配置]
+  system/vendor/sony/bin/HgrmMediaPlayerApp    b3809b0e... (原版)
+  system/vendor/sony/bin/HgrmMediaPlayerApp.appcfg  3f22a287... (command: HgrmMediaPlayerApp)
+  system/vendor/sony/plugins/platforms/libqeglfs.so d7aab403... (与 Remix 锁定值一致)
+
+[Wampy 二进制与朝向选择]
+  system/vendor/unknown321/bin/wampy           4e6a76c7... (6891 B 朝向选择脚本)
+  system/vendor/unknown321/bin/wampy.left      39dfe6e4... (6282776 B)
+  system/vendor/unknown321/bin/wampy.rot       bbe2df38... (6282784 B)
+  system/vendor/unknown321/bin/wampy.cfg.user  (1398 B 配置防重置锚点)
+
+[语言补丁]
+  system/vendor/unknown321/usr/share/wampy/locale/  13 个语言目录（含 13 个 .mo 与 range 文件）
+  zh_CN/LC_MESSAGES/wampy.mo                   d3069080... (10258 B)
+
+[Wampy 用户配置与资源]
+  contents/wampy/config.ini                    769e6d59... (windowoffset=3, language=zh_CN, activeskin=cassette)
+  contents/wampy/config.ini.user                769e6d59...
+  contents/wampy/eqSettings.dat
+  contents/wampy/fonts/font.ttf
+  contents/wampy/bookmarks/ (10 个 bookmark*.json)
+  contents/wampy/skins/ (cassette、winamp)
+  contents/wampy/sound_settings/
+
+[接口哈希预检基线]
+  system/vendor/sony/lib/libBtMw.so            4d07f1c1...
+  system/vendor/sony/lib/libSoundServiceFw.so  0ad23b67...
+  system/bin/mtkbt                             md5 dace380f...
+  system/lib/libbtdrv.so                       md5 8fdb8650...
+
+有意排除 /contents/wampy/log/ 下 9 组 core/hdumpstate（约 88 MB 中绝大部分）。
+完整 52 条 SHA-256 见 SHA256SUMS。
+
+==================== 二、只读预检结果 ====================
+通过项（14 类）：
+  root uid=0；flock 可用；libMali_linux.so 可读
+  机型 0x23000004（NW-ZX300A，MODEL_IDS 内）
+  /system 只读；sys.sony.config=adb（无 MSC）；/contents vfat rw
+  3 个固件接口 SHA256 全部匹配 layout.HASHES
+  2 个蓝牙固件 MD5 全部匹配 layout.RADIO_MD5
+  7 个首装目标路径全部 absent
+  appcfg 为 command: HgrmMediaPlayerApp
+  6 个 PCM 播放通道全部 closed；无 /tmp/zx300-wiliwili/active、/tmp/zx300-ui
+  空间：/data 35172 KiB、/system 496944 KiB、/contents 12593024 KiB
+
+唯一阻塞项：
+  /system/vendor/unknown321/bin/wampy SHA256 = 4e6a76c7...
+  首装要求 d9837960...（原版 Wampy v1.14.1）
+  本地原件 C:/Users/MaoChef/Desktop/zx300-preload/work/wampy_device_orig.bin
+  SHA256 = d9837960e1c17adb9b205c80f36f8513f3c402abae99f598202e3aa6ec61c22d（6282812 B）
+  → 装前临时还原此原件过预检，装后再回灌选择脚本 + wampy.left/rot + 配置 + .mo。
+
+原始预检输出见 lists/preflight_device.txt。
